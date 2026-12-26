@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Image, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronLeft, Plus, Settings2 } from 'lucide-react-native';
+import { ChevronLeft, Plus, ScanLine, Settings2 } from 'lucide-react-native';
 import * as Crypto from 'expo-crypto';
 import { Workspace } from '../../core/workspace';
 import type { Sessions } from '../../core/sessions';
@@ -13,6 +13,7 @@ import { Action, IconButton, NoticeBar, Primary, Rule, common, useColors } from 
 import { online } from '../HostPicker';
 import { ConnectionRow } from './ConnectionRow';
 import { SettingsGroup } from './Rows';
+import { PairDevice } from './PairDevice';
 import { HostForm, type FormData } from './HostForm';
 import { allowDisconnect } from './disconnect';
 
@@ -26,6 +27,7 @@ export function Connections({ sessions, settings, setVisible }: Props) {
     [form, setForm] = useState<FormData & { inline?: boolean }>();
   const [error, setError] = useState(''),
     [busy, setBusy] = useState('');
+  const [pairing, setPairing] = useState(false);
   const [temporary, setTemporary] = useState(false);
   const controller = useRef<AbortController | undefined>(undefined);
 
@@ -227,6 +229,15 @@ export function Connections({ sessions, settings, setVisible }: Props) {
             onPress={settings}
             disabled={!!busy}
           />
+          {items && !temporary && (visible.length || items.length) ? (
+            <IconButton
+              icon={ScanLine}
+              label="扫码配对"
+              testID="pair-host"
+              onPress={() => setPairing(true)}
+              disabled={!!busy}
+            />
+          ) : null}
           {visible.length || items?.length ? (
             <IconButton
               icon={Plus}
@@ -276,7 +287,16 @@ export function Connections({ sessions, settings, setVisible }: Props) {
                   ? '在设置里重新启用主机，即可恢复连接。'
                   : '通过 SSH 继续桌面上的 Codex 对话，或打开交互式终端。'}
               </Text>
-              <View style={{ width: '100%', marginTop: 29 }}>
+              <View style={{ width: '100%', marginTop: 29, gap: 12 }}>
+                {!temporary && !items.length ? (
+                  <Primary
+                    secondary
+                    icon={ScanLine}
+                    testID="pair-host"
+                    label="扫码配对"
+                    onPress={() => setPairing(true)}
+                  />
+                ) : null}
                 <Primary
                   testID={items.length ? 'enable-hosts' : 'add-host'}
                   label={items.length ? '前往设置' : temporary ? '仅本次连接' : '添加 SSH 主机'}
@@ -324,6 +344,20 @@ export function Connections({ sessions, settings, setVisible }: Props) {
             </SettingsGroup>
           </ScrollView>
         )}
+        {pairing && items ? (
+          <PairDevice
+            known={[...items, ...connections.map((ws) => ws.host)]}
+            close={() => {
+              setPairing(false);
+              void reload();
+            }}
+            paired={(host) => {
+              setPairing(false);
+              void reload();
+              void open(host);
+            }}
+          />
+        ) : null}
         {form ? (
           <HostForm
             {...form}

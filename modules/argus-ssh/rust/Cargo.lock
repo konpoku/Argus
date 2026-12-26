@@ -57,10 +57,12 @@ version = "1.0.0"
 dependencies = [
  "base64",
  "futures-util",
+ "getrandom 0.4.4",
  "jni",
  "russh",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tokio-tungstenite",
  "zeroize",

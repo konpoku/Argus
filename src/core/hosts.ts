@@ -23,6 +23,7 @@ export type Host = {
 };
 export type Login = Pick<Host, 'host' | 'port' | 'user' | 'fingerprint' | 'binary' | 'socket'> & {
   credential?: Credential;
+  pairing?: { id: string; expires: number; seed: string };
 };
 
 export function endpoint(host: Host) {

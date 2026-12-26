@@ -61,7 +61,7 @@ export async function until(fn: () => boolean | Promise<boolean>, what: string, 
 // ssh2's fixture generator occasionally strips a leading zero byte from the
 // Ed25519 public key. Check its SSH string length before starting any services.
 // This only regenerates malformed test data, never a failed login.
-function fixtureKey(passphrase?: string) {
+export function fixtureKey(passphrase?: string) {
   for (let i = 0; i < 5; i++) {
     const key = utils.generateKeyPairSync(
       'ed25519',

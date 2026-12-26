@@ -30,15 +30,17 @@ Android 构建会读取 `ANDROID_HOME` 或 `ANDROID_SDK_ROOT`。多版本 NDK �
 
 - `npm run check` 运行类型检查和单元测试。
 - `npm run test:notifications` 运行 Python 3 通知脚本测试。HTTP 请求由测试替身接收，不发送真实推送。
-- `npm run test:all` 另跑通知脚本、Rust 与 SSH 集成测试，需要能运行支持共享服务的 Codex CLI。可通过 `ARGUS_TEST_CODEX` 指定可执行文件。
+- `npm run test:pairing` 在临时目录验证配对失败、超时、强制退出、重启清理和并发修改。需要 macOS 或 Linux，Python 3.9+ 及 `cryptography>=42`。
+- `npm run test:all` 另跑通知、配对、Rust 与 SSH 集成测试，需要能运行支持共享服务的 Codex CLI。可通过 `ARGUS_TEST_CODEX` 指定可执行文件。若 Python 缺少依赖，可用 `uv run --no-project --with 'cryptography>=42' npm run test:all`。
 - `npm run test:host` 启动两台只监听回环地址的演示主机。使用终端打印的临时凭据登录，按 `Ctrl+C` 关闭。
 
 测试使用独立的 `CODEX_HOME`、临时 SSH 密钥和固定的模型回复。演示终端仅回显输入。Android 模拟器可通过 `10.0.2.2` 访问开发机的回环地址。
 
 ## 真机检查
 
-更新依赖后重新构建原生应用。网络监听用到 expo-network，SSH 模块新增通知命令，只更新 JavaScript 无法使用。
+更新依赖后重新构建原生应用。网络监听和扫码分别用到 expo-network 和 expo-camera，SSH 模块新增通知和配对命令，只更新 JavaScript 无法使用。
 
+- 在测试账号上按[扫码配对指南](pairing.md)操作。检查拒绝相机权限后手动登录可用，扫码时只申请相机权限。分别在确认前取消、等待过期、核对后确认。检查临时授权清理和原有公钥保留情况。成功后重启 Argus，用已保存的主机登录。
 - 选一个 Wi-Fi 和蜂窝网络都能访问的地址。发送一条测试任务，保留下一条草稿，切换网络。核对历史中只有一次发送，草稿和原会话都保留。打开终端重复检查，断线后不要重放输入。
 - 在桌面端运行包含多个子代理的任务，检查主会话中的卡片和「对话选项 → 子代理」。核对不同主机、侧聊不会混入，查看记录后桌面端仍能正常继续。正在运行的子代理详情会定时刷新，浏览较早记录时可手动回到最新。
 - 按[通知指南](notifications.md)分别验证两种渠道。锁屏测试一次正常结束和一次需要人工审批的操作，再停用并核对其他钩子未受影响。

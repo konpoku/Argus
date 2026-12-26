@@ -2,6 +2,9 @@ import type { NotifyRequest } from './notifications';
 import type { Login } from './hosts';
 
 export type TransportEvent =
+  | { kind: 'pairCode'; code: string }
+  | { kind: 'pairKey'; value: string }
+  | { kind: 'paired' }
   | { kind: 'notifyResult'; id: number; code: string }
   | { kind: 'hostKey'; fingerprint: string; algorithm: string }
   | { kind: 'failure' | 'unavailable'; code: string }
@@ -17,6 +20,7 @@ export type TransportEvent =
 
 export type TerminalEvent = Extract<TransportEvent, { kind: 'ptyReady' | 'ptyData' | 'ptyClosed' }>;
 export type Command =
+  | { kind: 'pairSaved' }
   | { kind: 'notify'; id: number; request: NotifyRequest }
   | { kind: 'frame'; text: string }
   | { kind: 'proxyOpen' }
@@ -38,6 +42,11 @@ export interface Wire {
 export type Dial = (login: Login) => Wire;
 
 const issues: Record<string, string> = {
+  pairInvalid: '这不是有效的 Argus 配对码，请在电脑上重新生成。',
+  pairExpired: '配对码已过期或两端时钟不一致。请核对时间后重新生成。',
+  pairClosed: '配对已取消或连接中断。请在电脑上重新生成二维码。',
+  pairStorage: '无法安全保存设备密钥，已停止配对。请解锁设备重试。',
+  pairUnknown: '设备密钥已保存，但未收到电脑的最终回复。请查看电脑提示，再从连接列表登录。',
   hostKeyChanged: 'SSH 主机指纹已变更。已停止登录，请在「连接」中重新核对。',
   connect: '无法建立 SSH 连接。请检查地址、网络和端口。',
   credential: '请输入登录凭据。',

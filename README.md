@@ -45,8 +45,10 @@ Argus 通过 SSH 连接远端已有的 Codex App Server。打开运行中的会�
 ## 连接远端
 
 1. 用与桌面端相同的账号登录 SSH 主机。若共享服务尚未运行，可在远端执行 `codex app-server daemon start`。
-2. 在「连接」里添加 `user@host` 或 `user@host:port`，选择密码或私钥，核对主机指纹。
+2. 在「连接」中选[扫码配对](docs/pairing.md)，或手动添加 `user@host` 或 `user@host:port`，选择密码或私钥，核对主机指纹。
 3. 从侧栏选择会话，或点工作区旁的加号新建。长按会话可置顶或归档。
+
+首次扫码时，在目标电脑的项目目录运行 `uv run scripts/argus_pair.py 192.168.1.20`，把示例地址换成手机能访问的 SSH 地址。两分钟内扫码，核对两端确认码，在电脑输入 `yes`。手机会自己生成登录密钥，无需输入 SSH 密码或开放额外端口。
 
 在「设置」里停用主机会断开并隐藏它，保留本机配置。Side chat 调用客户端工具时，需要保持 Argus 在线。
 

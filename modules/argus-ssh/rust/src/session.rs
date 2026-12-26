@@ -2,6 +2,7 @@
 //! Only an explicitly opened web preview binds a temporary loopback port.
 mod download;
 mod notify;
+mod pairing;
 mod preview;
 use std::future::{Future, pending};
 use std::pin::Pin;
@@ -36,6 +37,7 @@ pub struct Config {
     user: String,
     fingerprint: Option<String>,
     credential: Option<Credential>,
+    pairing: Option<pairing::Ticket>,
     binary: Option<String>,
     socket: Option<String>,
 }
@@ -54,6 +56,7 @@ pub enum Command {
         text: String,
     },
     ProxyOpen,
+    PairSaved,
     Notify {
         id: u32,
         request: notify::Request,
@@ -104,6 +107,13 @@ pub enum Event {
     Failure {
         code: &'static str,
     },
+    PairCode {
+        code: String,
+    },
+    PairKey {
+        value: String,
+    },
+    Paired,
     Connected,
     Ready,
     Unavailable {
@@ -454,6 +464,9 @@ pub async fn run(
     mut input: mpsc::Receiver<Command>,
     out: &mpsc::Sender<Event>,
 ) -> Result<()> {
+    if let Some(ticket) = config.pairing.take() {
+        return pairing::run(&mut config, ticket, &mut input, out).await;
+    }
     let Some(ssh) = timeout(CONNECT, login(&mut config, out))
         .await
         .map_err(|_| "timeout")??
