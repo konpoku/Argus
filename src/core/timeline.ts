@@ -1,3 +1,4 @@
+import { agentEvent, type Agent } from './agents';
 import { arr, entries, obj, str, type Entry, type Turn } from './history';
 import type { Notice, Params } from './rpc';
 import { displayMessage } from './resources';
@@ -28,6 +29,7 @@ export type Row = {
   confirmed?: boolean;
   input?: AsyncInput;
   answered?: string[];
+  agents?: Agent[];
   clientId?: string;
   images?: ImagePart[];
 };
@@ -38,13 +40,10 @@ const toolLabels: Record<string, string> = {
   webSearch: '搜索网页',
   imageView: '查看图片',
   imageGeneration: '生成图片',
-  collabAgentToolCall: '协作任务',
-  collabToolCall: '协作任务',
   mcpToolCall: '调用工具',
   dynamicToolCall: '调用工具',
   functionCallOutput: '工具结果',
   sleep: '等待',
-  subAgentActivity: '协作任务',
   enteredReviewMode: '开始审查',
   exitedReviewMode: '审查完成',
   contextCompaction: '已压缩上下文',
@@ -140,6 +139,19 @@ function rowFrom(entry: Entry, live = false): Row | undefined {
       const text = arr(item.summary).map(str).join('\n\n');
       return text || live ? { ...base, kind: 'thought', label: '思考摘要', text } : undefined;
     }
+    case 'collabAgentToolCall':
+    case 'collabToolCall':
+    case 'subAgentActivity': {
+      const { agents, label } = agentEvent(item);
+      return {
+        ...base,
+        kind: 'tool',
+        standalone: true,
+        label,
+        agents,
+        text: tail(str(item.prompt) || str(obj(item.error).message) || str(item.output)),
+      };
+    }
     case 'commandExecution':
       return {
         ...base,
@@ -225,6 +237,7 @@ export class Timeline {
         ...row,
         text: row.text || prev.text,
         label: row.label || prev.label,
+        agents: row.agents && !row.agents.length ? prev.agents : row.agents,
         images: row.images?.length ? row.images : prev.images,
       };
     }

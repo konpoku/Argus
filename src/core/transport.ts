@@ -1,6 +1,8 @@
+import type { NotifyRequest } from './notifications';
 import type { Login } from './hosts';
 
 export type TransportEvent =
+  | { kind: 'notifyResult'; id: number; code: string }
   | { kind: 'hostKey'; fingerprint: string; algorithm: string }
   | { kind: 'failure' | 'unavailable'; code: string }
   | { kind: 'connected' | 'ready' }
@@ -15,6 +17,7 @@ export type TransportEvent =
 
 export type TerminalEvent = Extract<TransportEvent, { kind: 'ptyReady' | 'ptyData' | 'ptyClosed' }>;
 export type Command =
+  | { kind: 'notify'; id: number; request: NotifyRequest }
   | { kind: 'frame'; text: string }
   | { kind: 'proxyOpen' }
   | PtyCommand

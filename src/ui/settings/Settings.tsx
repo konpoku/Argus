@@ -5,6 +5,7 @@ import { ChevronLeft, Eraser, Info } from 'lucide-react-native';
 import { license, version } from '../../../package.json';
 import { endpoint, type Host } from '../../core/hosts';
 import type { Preferences } from '../../core/preferences';
+import type { Workspace } from '../../core/workspace';
 import type { Sessions } from '../../core/sessions';
 import { message } from '../../core/transport';
 import { clearImages } from '../../platform/imageStore';
@@ -21,6 +22,7 @@ import {
   useColors,
   usePreferences,
 } from '../parts';
+import { Notifications } from './Notifications';
 import { Setting, SettingsGroup } from './Rows';
 import { allowDisconnect } from './disconnect';
 
@@ -53,7 +55,15 @@ function About() {
   );
 }
 
-export function Settings({ sessions, close }: { sessions: Sessions; close: () => void }) {
+export function Settings({
+  sessions,
+  close,
+  openTerminal,
+}: {
+  sessions: Sessions;
+  close: () => void;
+  openTerminal: (target: Workspace) => void;
+}) {
   const safe = useSafeAreaInsets(),
     c = useColors();
   const prefs = usePreferences();
@@ -194,6 +204,7 @@ export function Settings({ sessions, close }: { sessions: Sessions; close: () =>
                   <Caption>停用会断开并隐藏这台主机。重新启用后，可在「连接」中登录。</Caption>
                 ) : null}
               </View>
+              <Notifications sessions={sessions} openTerminal={openTerminal} />
               <SettingsGroup title="侧栏">
                 <View style={{ paddingHorizontal: 11 }}>
                   <Choose

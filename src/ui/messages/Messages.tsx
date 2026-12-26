@@ -1,3 +1,4 @@
+import type { Agent } from '../../core/agents';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
@@ -69,6 +70,7 @@ function Progress({ state }: { state: ChatState }) {
 }
 
 export function Messages({
+  showAgents,
   chat,
   ws,
   state,
@@ -78,6 +80,7 @@ export function Messages({
   chat: Chat;
   ws: Workspace;
   state: ChatState;
+  showAgents: (initial?: Agent) => void;
   quote?: (text: string) => void;
   compact?: boolean;
 }) {
@@ -123,9 +126,9 @@ export function Messages({
       item.kind === 'toolGroup' ? (
         <ToolSummary group={item} toggle={toggle} />
       ) : (
-        <Message row={item} quote={quote} chat={chat} ws={ws} />
+        <Message showAgents={showAgents} row={item} quote={quote} chat={chat} ws={ws} />
       ),
-    [quote, chat, ws, toggle],
+    [quote, chat, ws, toggle, showAgents],
   );
   if (state.loading && !state.rows.length)
     return (

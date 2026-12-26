@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  useRef,
+  useImperativeHandle,
+  type Ref,
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   AppState,
   Appearance,
@@ -17,6 +25,8 @@ import { MessageSquareText, Monitor, SquarePen } from 'lucide-react-native';
 import { type Workspace } from './core/workspace';
 import { ChatView } from './ui/chat/ChatView';
 import { Sessions } from './core/sessions';
+import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
+import { watchNetwork } from './core/network';
 import { hosts, preferences } from './platform/native';
 import { Connections } from './ui/settings/Connections';
 import { Settings } from './ui/settings/Settings';
@@ -40,13 +50,14 @@ import { ToolProvider } from './ui/tools/ToolProvider';
 import { Terminal } from './terminal/Terminal';
 
 type RemoteProps = {
+  terminalRef: Ref<(target: Workspace) => void>;
   sessions: Sessions;
   ws: Workspace;
   settings: () => void;
   manage: () => void;
   covered: boolean;
 };
-function Remote({ sessions, ws, manage, settings, covered }: RemoteProps) {
+function Remote({ sessions, ws, manage, settings, covered, terminalRef }: RemoteProps) {
   const { width } = useWindowDimensions();
   const safe = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
@@ -69,6 +80,7 @@ function Remote({ sessions, ws, manage, settings, covered }: RemoteProps) {
     setShells((old) => new Set(old).add(target.sessionKey));
     setVisible(target.sessionKey);
   }, []);
+  useImperativeHandle(terminalRef, () => openTerminal, [openTerminal]);
   const create = useCallback((target: Workspace, cwd?: string) => {
     Keyboard.dismiss();
     setNew({ ws: target, cwd });
@@ -246,6 +258,7 @@ function Remote({ sessions, ws, manage, settings, covered }: RemoteProps) {
 }
 
 function Root() {
+  const terminalRef = useRef<((target: Workspace) => void) | null>(null);
   const [sessions] = useState(() => new Sessions(hosts));
   const { current } = useSyncExternalStore(sessions.subscribe, sessions.snapshot);
   const [managing, setManaging] = useState(false);
@@ -258,6 +271,9 @@ function Root() {
     void preferences.load().catch(() => {});
     clearAbandonedExports();
     pruneImages();
+    const stopWatching = watchNetwork(addNetworkStateListener, getNetworkStateAsync, () => {
+      for (const ws of sessions.snapshot().connections) void ws.networkRestored();
+    });
     const listener = AppState.addEventListener('change', (next) => {
       if (next === 'background') {
         setBackground(true);
@@ -269,6 +285,7 @@ function Root() {
     });
     return () => {
       listener.remove();
+      stopWatching();
       sessions.dispose();
     };
   }, [sessions]);
@@ -302,6 +319,7 @@ function Root() {
           <DownloadProvider ws={current}>
             <ToolProvider ws={current}>
               <Remote
+                terminalRef={terminalRef}
                 sessions={sessions}
                 ws={current}
                 manage={manage}
@@ -315,7 +333,16 @@ function Root() {
       ) : null}
       {settings ? (
         <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-          <Settings sessions={sessions} close={() => setSettings(false)} />
+          <Settings
+            sessions={sessions}
+            close={() => setSettings(false)}
+            openTerminal={(target) => {
+              if (!sessions.snapshot().connections.includes(target)) return;
+              setManaging(false);
+              setSettings(false);
+              terminalRef.current?.(target);
+            }}
+          />
         </View>
       ) : !current || managing ? (
         <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>

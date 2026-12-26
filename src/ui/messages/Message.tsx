@@ -1,3 +1,4 @@
+import { agentName, agentStatus, type Agent } from '../../core/agents';
 import { memo, useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useRecyclingState } from '@shopify/flash-list';
@@ -5,6 +6,7 @@ import { Markdown } from './Markdown';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import {
+  Bot,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
@@ -22,7 +24,13 @@ import { textScale } from '../../core/preferences';
 import { IconButton, common, useColors, usePreferences } from '../parts';
 import { Tool } from './ToolEvents';
 
-type MessageProps = { row: Row; chat: Chat; ws: Workspace; quote?: (text: string) => void };
+type MessageProps = {
+  showAgents: (initial?: Agent) => void;
+  row: Row;
+  chat: Chat;
+  ws: Workspace;
+  quote?: (text: string) => void;
+};
 function messageText(row: Row) {
   return row.kind === 'assistant' ? assistantText(row.text) : row.text;
 }
@@ -86,7 +94,7 @@ function QuestionHistory({ row }: { row: Row }) {
     </View>
   );
 }
-export const Message = memo(function Message({ row, quote, ws, chat }: MessageProps) {
+export const Message = memo(function Message({ row, quote, ws, chat, showAgents }: MessageProps) {
   const c = useColors();
   const scale = textScale[usePreferences().textSize];
   const tools = useTools();
@@ -99,6 +107,47 @@ export const Message = memo(function Message({ row, quote, ws, chat }: MessagePr
       thumbnail={row.kind === 'user'}
     />
   ));
+  if (row.agents?.length && chat.id) {
+    const first = row.agents[0]!;
+    const single = row.agents.length === 1;
+    const label = single ? agentName(first) : row.agents.length + ' 个子代理';
+    const summary = single ? first.result || row.text : row.text;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        testID="agent-event"
+        onPress={() => showAgents(single ? first : undefined)}
+        style={({ pressed }) => [
+          common.row,
+          {
+            padding: 12,
+            marginVertical: 5,
+            gap: 10,
+            borderRadius: 14,
+            backgroundColor: pressed ? c.fill : c.rail,
+          },
+        ]}
+      >
+        <Bot size={19} color={c.sub} />
+        <View style={[common.fill, { gap: 4 }]}>
+          <Text numberOfLines={1} style={{ fontWeight: '500', color: c.fg }}>
+            {row.label} · {label}
+          </Text>
+          {summary ? (
+            <Text numberOfLines={2} style={[common.small, { color: c.sub }]}>
+              {summary}
+            </Text>
+          ) : null}
+        </View>
+        {single && first.status ? (
+          <Text style={{ fontSize: 12, color: first.status === 'errored' ? c.red : c.sub }}>
+            {agentStatus(first)}
+          </Text>
+        ) : null}
+        <ChevronRight size={15} color={c.muted} />
+      </Pressable>
+    );
+  }
   if (row.kind === 'user')
     return (
       <View

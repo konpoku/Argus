@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   Archive,
+  Bot,
   Globe,
   Shield,
   ChevronRight,
@@ -203,6 +204,7 @@ export function StatusSheet({ ws, s, close }: { ws: Workspace; s: ChatState; clo
 }
 
 export function ThreadMenu({
+  agents,
   chat,
   close,
   run,
@@ -211,12 +213,16 @@ export function ThreadMenu({
   chat: Chat;
   close: () => void;
   run: (name: string) => void;
+  agents: () => void;
   terminal: () => void;
 }) {
   const state = chat.snapshot();
   return (
     <Sheet title="对话选项" close={close}>
       <MenuRow title="会话状态" icon={Folder} subtitle={state.cwd} onPress={() => run('status')} />
+      {chat.id ? (
+        <MenuRow icon={Bot} title="子代理" testID="thread-agents" onPress={agents} />
+      ) : null}
       {!chat.isSide && chat.id ? (
         <>
           <MenuRow title="侧边会话" icon={GitBranch} onPress={() => run('side')} />

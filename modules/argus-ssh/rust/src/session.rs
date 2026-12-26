@@ -1,6 +1,7 @@
 //! One authenticated SSH connection, separate exec (Codex) and PTY (shell) channels.
 //! Only an explicitly opened web preview binds a temporary loopback port.
 mod download;
+mod notify;
 mod preview;
 use std::future::{Future, pending};
 use std::pin::Pin;
@@ -53,6 +54,10 @@ pub enum Command {
         text: String,
     },
     ProxyOpen,
+    Notify {
+        id: u32,
+        request: notify::Request,
+    },
     DownloadOpen {
         id: u32,
         path: String,
@@ -106,6 +111,10 @@ pub enum Event {
     },
     Frame {
         text: String,
+    },
+    NotifyResult {
+        id: u32,
+        code: String,
     },
     DownloadProgress {
         id: u32,
@@ -454,6 +463,7 @@ pub async fn run(
     emit(out, Event::Connected).await?;
     let ssh = Arc::new(ssh);
     let mut preview: Option<preview::Preview> = None;
+    let mut notification: Option<notify::Operation> = None;
     let mut transfer: Option<download::Transfer> = None;
     let mut socket: Option<Socket> = None;
     let mut opening = Some(open_proxy(&ssh, &config));
@@ -462,6 +472,10 @@ pub async fn run(
     loop {
         tokio::select! {
             _ = tick.tick() => if ssh.is_closed() { return Err("disconnected"); },
+            (id,code) = notify::next(&mut notification) => {
+                notification = None;
+                emit(out, Event::NotifyResult { id, code }).await?;
+            }
             (id,result) = download::next(&mut transfer) => {
                 transfer=None;
                 let (code,bytes)=match result {Ok(bytes)=>("ok",bytes),Err(code)=>(code,0)};
@@ -520,6 +534,13 @@ pub async fn run(
                         if pty.is_none() || ssh.is_closed() { return Err("disconnected"); }
                         socket = None;
                         emit(out, Event::Unavailable {code:"disconnected"}).await?;
+                    }
+                }
+                Some(Command::Notify {id,request}) => {
+                    if notification.is_some() {
+                        emit(out, Event::NotifyResult {id,code:"busy".into()}).await?;
+                    } else {
+                        notification=Some(Box::pin(notify::start(id,ssh.clone(),request)));
                     }
                 }
                 Some(Command::DownloadOpen{id,path,local,size,limit}) => {

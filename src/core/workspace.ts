@@ -55,6 +55,8 @@ export class Workspace {
   private generation = 0;
   private listing = 0;
   private hasOlderPages = false;
+  private recoverable = false;
+  private probing?: Client;
   private retry?: ReturnType<typeof setTimeout>;
   private scheduledList?: ReturnType<typeof setTimeout>;
   private drafts = new Map<
@@ -141,6 +143,7 @@ export class Workspace {
       }
       this.connecting = undefined;
       this.rpc = client;
+      this.recoverable = false;
       client.onClosed = (err) => {
         if (this.rpc === client) this.lost(err);
       };
@@ -159,6 +162,7 @@ export class Workspace {
         this.lost(error);
         return;
       }
+      this.recoverable = false;
       this.change({ status: 'offline', error: message(error) });
       throw error;
     }
@@ -193,6 +197,45 @@ export class Workspace {
     void this.list();
     void this.listSides();
   }
+  // Route changes can leave TCP half-open for multiple keepalive intervals.
+  // A protocol error still proves the peer is alive. Never replay a user write.
+  async networkRestored() {
+    if (this.disposed || this.paused || this.connecting) return;
+    const client = this.rpc;
+    if (!client) {
+      if (this.recoverable) this.retryNow();
+      return;
+    }
+    if (this.state.status !== 'ready' || this.probing === client) return;
+    this.probing = client;
+    const generation = this.generation;
+    try {
+      // Preserve a working PTY, even if one probe is slow.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await client.call('thread/loaded/list', { limit: 1 }, 3500);
+          return;
+        } catch (err) {
+          if (!(err instanceof ConnectionError) || err.code !== 'timeout') return;
+          if (
+            this.disposed ||
+            this.paused ||
+            generation !== this.generation ||
+            this.rpc !== client ||
+            this.state.status !== 'ready'
+          )
+            return;
+          if (!this.terminalOpen || attempt === 1) {
+            await this.open(true);
+            return;
+          }
+        }
+      }
+    } finally {
+      if (this.probing === client) this.probing = undefined;
+    }
+  }
+
   retryNow() {
     if (this.disposed || this.paused || this.connecting) return;
     if (this.rpc && this.state.status === 'terminal') {
@@ -219,11 +262,8 @@ export class Workspace {
     this.onTransportClosed();
     this.terminalOpen = false;
     const attempts = this.state.attempts + 1;
-    const retrying =
-      !this.paused &&
-      attempts <= 4 &&
-      error instanceof ConnectionError &&
-      transient.has(error.code);
+    this.recoverable = error instanceof ConnectionError && transient.has(error.code);
+    const retrying = !this.paused && attempts <= 4 && this.recoverable;
     this.change({
       status: this.paused ? 'paused' : retrying ? 'retrying' : 'offline',
       error: message(error),
@@ -273,6 +313,7 @@ export class Workspace {
         this.state.side?.resume(rpc);
         void this.list();
         void this.listSides();
+        void this.networkRestored();
       } else this.change({ status: 'terminal' });
     } else this.retryNow();
   }

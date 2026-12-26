@@ -87,6 +87,7 @@ export async function fixture(
     beforeReply?: (index: number) => Promise<void>;
     dynamicCall?: (index: number) => { tool: string; args: object; namespace?: string } | undefined;
     terminalOnly?: boolean;
+    notifyFixture?: boolean;
     discoveryFailure?: 'MISSING' | 'PATH' | 'SERVICE';
     previewPort?: number;
     inputTokens?: number;
@@ -428,6 +429,43 @@ export async function fixture(
                 ch.end();
               });
               stream.pipe(ch, { end: false });
+              return;
+            }
+            if (options.notifyFixture && info.command.startsWith('exec python3 -I -c ')) {
+              // Only run the local fixture copy, never a command from an SSH client.
+              // Replace delivery with a stub before calling the installer.
+              const root = 'modules/argus-ssh/rust/src/session/';
+              const hook = readFileSync(root + 'notify_hook.py', 'utf8');
+              const installer = readFileSync(root + 'notify_setup.py', 'utf8');
+              const functions = hook.split('\nif __name__')[0];
+              const source =
+                functions + '\nHOOK_SOURCE = ' + JSON.stringify(hook) + '\n' + installer;
+              const expected = "exec python3 -I -c '" + source.replaceAll("'", "'\\''") + "'";
+              if (info.command !== expected) {
+                stats.disallowed++;
+                reject();
+                return;
+              }
+              const ch = allow();
+              ch.on('error', () => {});
+              const stub =
+                installer.split('\nif __name__')[0] +
+                '\ndef publish(data, kind): return kind == "Test"\nprint("ARGUS_NOTIFY " + main())';
+              const test = spawn(
+                'python3',
+                ['-I', '-c', 'HOOK_SOURCE = ' + JSON.stringify(hook) + '\n' + stub],
+                { cwd, env },
+              );
+              test.stdin.on('error', () => {});
+              ch.pipe(test.stdin);
+              test.stdout.pipe(ch, { end: false });
+              test.stderr.resume();
+              test.on('close', (status) => {
+                if (!ch.destroyed) {
+                  ch.exit(status ?? 1);
+                  ch.end();
+                }
+              });
               return;
             }
             if (info.command !== proxyCommand) {

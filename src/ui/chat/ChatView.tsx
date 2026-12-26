@@ -49,6 +49,8 @@ import {
 import { useTools } from '../tools/ToolProvider';
 import { userText } from '../../core/timeline';
 import type { Workspace } from '../../core/workspace';
+import { AgentsSheet } from './Agents';
+import type { Agent } from '../../core/agents';
 import { Messages } from '../messages/Messages';
 import { composerLayout } from './composerLayout';
 import { InteractionDock } from './InteractionDock';
@@ -76,7 +78,8 @@ type Props = {
   wide: boolean;
   quote: (text: string) => void;
 };
-type Dialog = 'menu' | 'model' | 'status' | 'rename' | 'actions' | 'permissions' | 'add' | 'sides';
+type Dialog =
+  'agents' | 'menu' | 'model' | 'status' | 'rename' | 'actions' | 'permissions' | 'add' | 'sides';
 const commandInfo = new Map<string, (typeof commands)[number]>(
   commands.map((cmd) => [cmd[0], cmd]),
 );
@@ -104,6 +107,12 @@ export function ChatView({ ws, chat, back, newChat, terminal, wide, quote }: Pro
   const [available, setAvailable] = useState(height);
   const connection = useSyncExternalStore(ws.subscribe, ws.snapshot);
   const [dialog, setDialog] = useState<Dialog>();
+  const [agent, selectAgent] = useState<Agent>();
+  const showAgents = React.useCallback((initial?: Agent) => {
+    Keyboard.dismiss();
+    selectAgent(initial);
+    setDialog('agents');
+  }, []);
   const tools = useTools();
   const [width, setWidth] = useState(370);
   const [caret, setCaret] = useState(s.draft.length);
@@ -461,6 +470,7 @@ export function ChatView({ ws, chat, back, newChat, terminal, wide, quote }: Pro
           </View>
         ) : null}
         <Messages
+          showAgents={showAgents}
           ws={ws}
           state={s}
           chat={chat}
@@ -851,6 +861,16 @@ export function ChatView({ ws, chat, back, newChat, terminal, wide, quote }: Pro
       </View>
       {dialog === 'permissions' ? <PermissionSheet chat={chat} close={close} /> : null}
       {dialog === 'add' ? <AddSheet close={close} run={closeMenu} /> : null}
+      {dialog === 'agents' && chat.id ? (
+        <AgentsSheet
+          key={chat.id}
+          parent={chat.id}
+          rows={s.rows}
+          rpc={online ? ws.client : undefined}
+          initial={agent}
+          close={close}
+        />
+      ) : null}
       {dialog === 'sides' ? <SideSheet ws={ws} close={close} /> : null}
       {dialog === 'status' ? <StatusSheet ws={ws} s={s} close={close} /> : null}
       {dialog === 'model' ? <ModelSheet ws={ws} chat={chat} close={close} /> : null}
@@ -874,6 +894,7 @@ export function ChatView({ ws, chat, back, newChat, terminal, wide, quote }: Pro
       ) : null}
       {dialog === 'menu' ? (
         <ThreadMenu
+          agents={() => showAgents()}
           chat={chat}
           close={close}
           run={closeMenu}

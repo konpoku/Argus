@@ -11,6 +11,10 @@ export type Thread = {
   updatedAt?: number;
   status?: { type: string; activeFlags?: string[] };
   gitInfo?: { branch?: string };
+  source?: unknown;
+  parentThreadId?: string | null;
+  agentNickname?: string | null;
+  agentRole?: string | null;
   forkedFromId?: string | null;
   attachedToThreadId?: string | null;
   historyMode?: 'legacy' | 'paginated';

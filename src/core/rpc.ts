@@ -1,3 +1,4 @@
+import type { NotifyRequest } from './notifications';
 import { version } from '../../package.json';
 import {
   ConnectionError,
@@ -44,6 +45,7 @@ export class Client implements Call {
   private pending = new Map<number, Pending>();
   private closed = false;
   private started = false;
+  private notification?: { id: number; finish: (code: string) => void };
   private preview?: {
     id: number;
     ready: (port: number) => void;
@@ -81,6 +83,30 @@ export class Client implements Call {
   }
   terminal(command: PtyCommand) {
     this.emit(command);
+  }
+
+  notify(request: NotifyRequest) {
+    if (this.notification) return Promise.resolve('busy');
+    if (this.closed) return Promise.reject(new ConnectionError('closed'));
+    const id = ++this.serial;
+    return new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => finish('timeout'), 16000);
+      const finish = (code: string) => {
+        if (this.notification?.id !== id) return;
+        clearTimeout(timer);
+        this.notification = undefined;
+        if (code === 'closed') reject(new ConnectionError('closed'));
+        else resolve(code);
+      };
+      this.notification = { id, finish };
+      try {
+        this.emit({ kind: 'notify', id, request });
+      } catch (e) {
+        this.notification = undefined;
+        clearTimeout(timer);
+        reject(e);
+      }
+    });
   }
 
   download(
@@ -234,6 +260,9 @@ export class Client implements Call {
         break;
       case 'hostKey':
         throw new ConnectionError('hostKeyChanged');
+      case 'notifyResult':
+        if (this.notification?.id === event.id) this.notification.finish(event.code);
+        break;
       case 'downloadProgress':
         if (event.id === this.transfer?.id) this.transfer.progress(event.bytes);
         break;
@@ -311,6 +340,7 @@ export class Client implements Call {
   close(error: Error = new ConnectionError('closed')) {
     if (this.closed) return;
     this.closed = true;
+    this.notification?.finish('closed');
     this.transfer?.finish(0, error);
     this.closePreview(error);
     this.opening?.reject(error);
